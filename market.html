@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <title>采购市场情报 - 产业带与原料价格日报</title>
+  <style>
+    :root {
+      --primary: #667eea;
+      --primary-dark: #4f46e5;
+      --secondary: #764ba2;
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --soft: #eef2ff;
+      --up: #dc2626;
+      --down: #16a34a;
+      --warning: #b45309;
+      --shadow: 0 12px 32px rgba(31, 41, 55, .08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .topbar {
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      color: #fff;
+      padding: 28px 20px 70px;
+    }
+    .topbar-inner { max-width: 1200px; margin: 0 auto; }
+    .top-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.25); font-weight: 800;
+    }
+    h1 { font-size: 25px; letter-spacing: .5px; }
+    .subtitle { opacity: .82; font-size: 13px; margin-top: 5px; }
+    .top-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .top-btn {
+      border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.14); color: #fff;
+      border-radius: 999px; padding: 8px 15px; cursor: pointer; font-size: 13px; text-decoration: none;
+    }
+    .top-btn:hover { background: rgba(255,255,255,.24); }
+    main { max-width: 1200px; margin: -48px auto 0; padding: 0 20px 60px; position: relative; }
+    .tabs {
+      display: flex; gap: 8px; background: #fff; border-radius: 16px; padding: 8px;
+      box-shadow: var(--shadow); margin-bottom: 20px; width: fit-content; max-width: 100%;
+    }
+    .tab-btn {
+      border: 0; background: transparent; color: var(--muted); padding: 11px 20px; border-radius: 11px;
+      cursor: pointer; font-size: 14px; font-weight: 700; white-space: nowrap;
+    }
+    .tab-btn.active { background: linear-gradient(135deg, var(--primary), var(--secondary)); color: #fff; }
+    .view { display: none; }
+    .view.active { display: block; }
+    .panel {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+      box-shadow: var(--shadow); padding: 22px; margin-bottom: 20px;
+    }
+    .toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .search {
+      flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px;
+      border: 1.5px solid var(--line); border-radius: 12px; padding: 0 14px; background: #fff;
+    }
+    .search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px rgba(102,126,234,.1); }
+    .search input { width: 100%; border: 0; outline: 0; padding: 13px 0; font-size: 14px; color: var(--text); background: transparent; }
+    .select {
+      border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; background: #fff;
+      color: var(--text); font-size: 14px; outline: none;
+    }
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+    .chip {
+      border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px;
+      padding: 7px 13px; font-size: 12px; cursor: pointer;
+    }
+    .chip.active { background: var(--soft); border-color: #c7d2fe; color: var(--primary-dark); font-weight: 700; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 24px 0 14px; }
+    .section-head h2 { font-size: 18px; }
+    .section-head p { color: var(--muted); font-size: 13px; margin-top: 5px; }
+    .count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+    .belt-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .belt-card {
+      background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px;
+      box-shadow: 0 6px 18px rgba(31,41,55,.05); display: flex; flex-direction: column; min-height: 100%;
+      transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+    .belt-card:hover { transform: translateY(-3px); box-shadow: var(--shadow); border-color: #c7d2fe; }
+    .belt-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .belt-name { font-size: 17px; font-weight: 800; line-height: 1.4; }
+    .location { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    .province-badge { background: var(--soft); color: var(--primary-dark); border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .tag-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 13px; }
+    .tag { background: #f3f4f6; color: #4b5563; border-radius: 6px; padding: 4px 8px; font-size: 11px; }
+    .tag.material { background: #ecfdf5; color: #047857; }
+    .block { margin-top: 15px; }
+    .block-title { font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+    .block-text { font-size: 13px; line-height: 1.65; color: #374151; }
+    .keywords { display: flex; flex-wrap: wrap; gap: 6px; }
+    .keyword {
+      border: 1px solid #e0e7ff; background: #f8faff; color: #4338ca; border-radius: 7px;
+      padding: 5px 8px; font-size: 11px; cursor: pointer;
+    }
+    .keyword:hover { background: #eef2ff; }
+    .card-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 17px; }
+    .action {
+      flex: 1; text-align: center; text-decoration: none; border-radius: 9px; padding: 9px 10px;
+      font-size: 12px; font-weight: 700; border: 1px solid var(--line); color: var(--text); background: #fff; cursor: pointer;
+    }
+    .action.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .action:hover { filter: brightness(.97); }
+    .empty { padding: 50px 20px; text-align: center; color: var(--muted); }
+    .summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+    .summary-card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 17px; box-shadow: 0 6px 18px rgba(31,41,55,.04); }
+    .summary-label { color: var(--muted); font-size: 12px; }
+    .summary-value { font-size: 23px; font-weight: 800; margin-top: 7px; }
+    .summary-note { color: var(--muted); font-size: 11px; margin-top: 5px; }
+    .notice { border-radius: 12px; padding: 13px 15px; font-size: 13px; line-height: 1.6; margin-bottom: 16px; background: #fffbeb; color: var(--warning); border: 1px solid #fde68a; }
+    .notice.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .price-card { background: #fff; border: 1px solid var(--line); border-radius: 15px; padding: 18px; box-shadow: 0 6px 18px rgba(31,41,55,.04); }
+    .price-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .price-name { font-size: 16px; font-weight: 800; }
+    .price-category { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .source-badge { font-size: 10px; color: var(--muted); background: #f3f4f6; border-radius: 6px; padding: 4px 7px; max-width: 45%; text-align: right; }
+    .price-value { font-size: 27px; font-weight: 850; margin-top: 17px; letter-spacing: -.5px; }
+    .price-unit { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 5px; letter-spacing: 0; }
+    .price-meta { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; }
+    .change.up { color: var(--up); font-weight: 700; }
+    .change.down { color: var(--down); font-weight: 700; }
+    .change.flat { color: var(--muted); font-weight: 700; }
+    .price-date { color: var(--muted); }
+    .source-link { display: inline-block; margin-top: 13px; color: var(--primary-dark); font-size: 11px; text-decoration: none; }
+    .source-link:hover { text-decoration: underline; }
+    .loading { padding: 50px 20px; text-align: center; color: var(--muted); }
+    .spinner { width: 30px; height: 30px; border: 3px solid #e5e7eb; border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .footer-note { color: var(--muted); font-size: 12px; line-height: 1.7; margin-top: 18px; }
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px);
+      background: #111827; color: #fff; border-radius: 10px; padding: 11px 18px; font-size: 13px;
+      opacity: 0; pointer-events: none; transition: .2s; z-index: 99;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    @media (max-width: 980px) {
+      .belt-grid, .price-grid { grid-template-columns: repeat(2, 1fr); }
+      .summary-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      .topbar { padding: 22px 16px 64px; }
+      h1 { font-size: 20px; }
+      .subtitle { display: none; }
+      main { padding: 0 12px 40px; }
+      .tabs { width: 100%; }
+      .tab-btn { flex: 1; padding: 10px 8px; }
+      .panel { padding: 16px; }
+      .belt-grid, .price-grid, .summary-grid { grid-template-columns: 1fr; }
+      .section-head { align-items: flex-start; flex-direction: column; gap: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="top-row">
+        <div class="brand">
+          <div class="brand-mark">采</div>
+          <div>
+            <h1>采购市场情报</h1>
+            <div class="subtitle">全国产业带导航 · 原料价格日报 · 为找货方向提供依据</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <a class="top-btn" href="index.html">返回词库</a>
+          <button class="top-btn" onclick="logout()">退出登录</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <nav class="tabs" aria-label="市场情报栏目">
+      <button class="tab-btn active" data-tab="belts" onclick="switchTab('belts')">产业带导航</button>
+      <button class="tab-btn" data-tab="prices" onclick="switchTab('prices')">原料价格日报</button>
+    </nav>
+
+    <section id="view-belts" class="view active">
+      <div class="panel">
+        <div class="toolbar">
+          <label class="search">
+            <span aria-hidden="true">⌕</span>
+            <input id="beltSearch" type="search" placeholder="搜索产业带、城市、品类或关键词，如：义乌、收纳、不锈钢" oninput="renderBelts()">
+          </label>
+          <select id="beltCategory" class="select" onchange="renderBelts()">
+            <option value="all">全部品类</option>
+          </select>
+        </div>
+        <div id="provinceChips" class="chips"></div>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>全国核心产业带</h2>
+          <p>按产业集聚度、日用百货相关性和库存采购可用性精选，点击关键词可复制。</p>
+        </div>
+        <div id="beltCount" class="count"></div>
+      </div>
+      <div id="beltGrid" class="belt-grid"></div>
+    </section>
+
+    <section id="view-prices" class="view">
+      <div class="summary-grid">
+        <div class="summary-card">
+          <div class="summary-label">最新数据日期</div>
+          <div id="sumDate" class="summary-value">--</div>
+          <div class="summary-note">以各报价源实际更新日期为准</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">报价指标</div>
+          <div id="sumCount" class="summary-value">--</div>
+          <div class="summary-note">橡塑、有色金属、纺织、纸业、钢铁、玻璃陶瓷、木材</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">实时抓取</div>
+          <div id="sumLive" class="summary-value">--</div>
+          <div class="summary-note">本次成功读取公开报价源</div>
+        </div>
+        <div class="summary-card">
+          <div class="summary-label">缓存快照</div>
+          <div id="sumFallback" class="summary-value">--</div>
+          <div class="summary-note">源站不可用时明确标注日期</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="toolbar" style="justify-content:space-between">
+          <div id="priceChips" class="chips" style="margin-top:0"></div>
+          <button class="action primary" style="flex:0 0 auto;min-width:110px" onclick="loadPrices(true)">刷新报价</button>
+        </div>
+        <div id="priceNotice" class="notice" style="margin-top:16px;margin-bottom:0"></div>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>原料价格清单</h2>
+          <p>价格用于判断采购成本和库存议价空间，不构成交易指令。</p>
+        </div>
+        <div id="priceCount" class="count"></div>
+      </div>
+      <div id="priceGrid" class="price-grid"></div>
+      <div class="footer-note">
+        数据来源：生意社、长江有色金属网、中国棉花协会、Tindex、同花顺期货通、地方发改委及百度B2B供应商报价。不同来源的统计口径不同，供应商报价不代表市场基准价；页面会显示每项数据的规格、实际日期和来源，抓取失败时使用最近一次核实快照。
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const CURRENT_USER_KEY = 'procurement_current_user';
+    (function checkAuth() {
+      const raw = localStorage.getItem(CURRENT_USER_KEY);
+      if (!raw) { window.location.href = 'login.html'; return; }
+      try {
+        const user = JSON.parse(raw);
+        if (user.expires && Date.now() > user.expires) throw new Error('expired');
+      } catch (_) {
+        localStorage.removeItem(CURRENT_USER_KEY);
+        window.location.href = 'login.html';
+      }
+    })();
+
+    function logout() {
+      localStorage.removeItem(CURRENT_USER_KEY);
+      localStorage.removeItem('procurement_remember');
+      window.location.href = 'login.html';
+    }
+
+    const state = {
+      belts: [],
+      beltQuery: '',
+      province: 'all',
+      category: 'all',
+      prices: [],
+      priceCategory: 'all',
+      market: null
+    };
+
+    function esc(value) {
+      return String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toast(message) {
+      const el = document.getElementById('toast');
+      el.textContent = message;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+      document.querySelectorAll('.view').forEach(view => view.classList.toggle('active', view.id === 'view-' + tab));
+      if (tab === 'prices' && !state.market) loadPrices(false);
+      if (tab === 'belts' && !state.belts.length) loadBelts();
+    }
+
+    async function copyText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast('已复制：' + text);
+      } catch (_) {
+        const area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+        toast('已复制：' + text);
+      }
+    }
+
+    async function loadBelts() {
+      const grid = document.getElementById('beltGrid');
+      grid.innerHTML = '<div class="loading" style="grid-column:1/-1"><div class="spinner"></div>正在加载产业带知识库...</div>';
+      try {
+        const res = await fetch('industrial_belts.json?v=' + Date.now());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        state.belts = data.belts || [];
+        initBeltFilters();
+        renderBelts();
+      } catch (err) {
+        grid.innerHTML = '<div class="empty">产业带数据加载失败，请刷新重试。<br>' + esc(err.message) + '</div>';
+      }
+    }
+
+    function initBeltFilters() {
+      const provinces = ['all', ...new Set(state.belts.map(b => b.province))];
+      document.getElementById('provinceChips').innerHTML = provinces.map(p =>
+        `<button class="chip ${p === state.province ? 'active' : ''}" onclick="setProvince('${esc(p)}')">${p === 'all' ? '全部地区' : esc(p)}</button>`
+      ).join('');
+
+      const categories = ['all', ...new Set(state.belts.flatMap(b => b.categories || []))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+      document.getElementById('beltCategory').innerHTML = categories.map(c =>
+        `<option value="${esc(c)}">${c === 'all' ? '全部品类' : esc(c)}</option>`
+      ).join('');
+      document.getElementById('beltCategory').value = state.category;
+    }
+
+    function setProvince(province) {
+      state.province = province;
+      document.querySelectorAll('#provinceChips .chip').forEach(chip => {
+        chip.classList.toggle('active', chip.textContent === (province === 'all' ? '全部地区' : province));
+      });
+      renderBelts();
+    }
+
+    function renderBelts() {
+      state.beltQuery = document.getElementById('beltSearch').value.trim().toLowerCase();
+      state.category = document.getElementById('beltCategory').value;
+      const query = state.beltQuery;
+      const list = state.belts.filter(belt => {
+        const haystack = [belt.name, belt.province, belt.city, belt.district, ...(belt.categories || []), ...(belt.keywords || []), ...(belt.materialTags || [])].join(' ').toLowerCase();
+        return (state.province === 'all' || belt.province === state.province)
+          && (state.category === 'all' || (belt.categories || []).includes(state.category))
+          && (!query || haystack.includes(query));
+      });
+      document.getElementById('beltCount').textContent = `共 ${list.length} 个产业带`;
+      document.getElementById('beltGrid').innerHTML = list.length ? list.map(belt => {
+        const keywords = (belt.keywords || []).slice(0, 4);
+        return `<article class="belt-card">
+          <div class="belt-top">
+            <div>
+              <div class="belt-name">${esc(belt.name)}</div>
+              <div class="location">${esc(belt.province)} · ${esc(belt.city)} · ${esc(belt.district)}</div>
+            </div>
+            <span class="province-badge">${esc(belt.province)}</span>
+          </div>
+          <div class="tag-list">${(belt.categories || []).slice(0, 4).map(c => `<span class="tag">${esc(c)}</span>`).join('')}</div>
+          <div class="block">
+            <div class="block-title">产业优势</div>
+            <div class="block-text">${esc((belt.strengths || []).join(' · '))}</div>
+          </div>
+          <div class="block">
+            <div class="block-title">常用渠道</div>
+            <div class="block-text">${esc((belt.channels || []).join(' / '))}</div>
+          </div>
+          <div class="block">
+            <div class="block-title">采购提示</div>
+            <div class="block-text">${esc((belt.sourcingTips || []).join('；'))}</div>
+          </div>
+          <div class="block">
+            <div class="block-title">相关搜索词</div>
+            <div class="keywords">${keywords.map(k => `<button class="keyword" onclick="copyText('${esc(k)}')">${esc(k)}</button>`).join('')}</div>
+          </div>
+          <div class="block">
+            <div class="block-title">关联原料</div>
+            <div class="tag-list">${(belt.materialTags || []).map(m => `<span class="tag material">${esc(m)}</span>`).join('')}</div>
+          </div>
+          <div class="card-actions">
+            <button class="action" onclick="copyText('${esc((belt.keywords || [])[0] || belt.name)}')">复制主关键词</button>
+            <a class="action primary" href="index.html?q=${encodeURIComponent((belt.keywords || [])[0] || belt.name)}">去词库搜</a>
+          </div>
+        </article>`;
+      }).join('') : '<div class="empty" style="grid-column:1/-1">没有匹配的产业带，试试更换地区、品类或搜索词。</div>';
+    }
+
+    function formatNumber(value) {
+      if (value == null || value === '') return '--';
+      return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+    }
+
+    function formatChange(item) {
+      if (item.change == null) return '<span class="change flat">--</span>';
+      const value = Number(item.change);
+      const suffix = item.changeUnit === '%' || (!item.changeUnit && Math.abs(value) < 20) ? '%' : (item.changeUnit || '');
+      if (value > 0) return `<span class="change up">↑ +${formatNumber(value)}${suffix}</span>`;
+      if (value < 0) return `<span class="change down">↓ ${formatNumber(value)}${suffix}</span>`;
+      return '<span class="change flat">— 持平</span>';
+    }
+
+    function renderPrices() {
+      const categories = ['all', ...new Set(state.prices.map(p => p.category))];
+      document.getElementById('priceChips').innerHTML = categories.map(c =>
+        `<button class="chip ${c === state.priceCategory ? 'active' : ''}" onclick="setPriceCategory('${esc(c)}')">${c === 'all' ? '全部原料' : esc(c)}</button>`
+      ).join('');
+      const list = state.prices.filter(p => state.priceCategory === 'all' || p.category === state.priceCategory);
+      document.getElementById('priceCount').textContent = `共 ${list.length} 项报价`;
+      document.getElementById('priceGrid').innerHTML = list.length ? list.map(item => `
+        <article class="price-card">
+          <div class="price-head">
+            <div>
+              <div class="price-name">${esc(item.name)}</div>
+              <div class="price-category">${esc(item.category)}${item.spec ? ' · ' + esc(item.spec) : ''}</div>
+            </div>
+            <span class="source-badge">${esc(item.source)}${item.isFallback ? ' · 缓存快照' : ''}</span>
+          </div>
+          <div class="price-value">${formatNumber(item.price)}<span class="price-unit">${esc(item.unit)}</span></div>
+          <div class="price-meta">
+            ${formatChange(item)}
+            <span class="price-date">${esc(item.date)}</span>
+          </div>
+          ${item.low != null && item.high != null ? `<div class="price-date" style="margin-top:7px">区间 ${formatNumber(item.low)} - ${formatNumber(item.high)}</div>` : ''}
+          <a class="source-link" href="${esc(item.sourceUrl)}" target="_blank" rel="noopener">查看原始报价来源</a>
+        </article>
+      `).join('') : '<div class="empty" style="grid-column:1/-1">暂无报价数据。</div>';
+    }
+
+    function setPriceCategory(category) {
+      state.priceCategory = category;
+      renderPrices();
+    }
+
+    async function loadPrices(force) {
+      const grid = document.getElementById('priceGrid');
+      if (force) grid.innerHTML = '<div class="loading" style="grid-column:1/-1"><div class="spinner"></div>正在刷新公开报价...</div>';
+      try {
+        const res = await fetch('api/raw-materials' + (force ? '?refresh=1&t=' : '?t=') + Date.now());
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        state.market = data;
+        state.prices = data.items || [];
+        document.getElementById('sumDate').textContent = data.dataDate || '--';
+        document.getElementById('sumCount').textContent = data.count || state.prices.length;
+        const fallbackCount = state.prices.filter(p => p.isFallback).length;
+        document.getElementById('sumLive').textContent = state.prices.length - fallbackCount;
+        document.getElementById('sumFallback').textContent = fallbackCount;
+        const notice = document.getElementById('priceNotice');
+        notice.textContent = data.note || '报价已从公开来源读取。不同来源的统计口径和更新时间可能不同，请以卡片日期为准。';
+        notice.classList.toggle('ok', data.mode === 'live');
+        renderPrices();
+      } catch (err) {
+        grid.innerHTML = '<div class="empty" style="grid-column:1/-1">报价加载失败，请稍后刷新。<br>' + esc(err.message) + '</div>';
+      }
+    }
+
+    const requestedTab = new URLSearchParams(location.search).get('tab');
+    if (requestedTab === 'prices') switchTab('prices');
+    else loadBelts();
+  </script>
+</body>
+</html>

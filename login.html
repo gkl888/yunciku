@@ -235,7 +235,8 @@
         const USERS_KEY = 'procurement_users';
         const CURRENT_USER_KEY = 'procurement_current_user';
         const REMEMBER_KEY = 'procurement_remember';
-        const ADMIN_PASSWORD_HASH = hashPassword('admin123');
+        const CF_SYNC_TOKEN = 'yunciku2026';
+        const AUTH_API = 'https://yunciku.pages.dev/api/sync';
 
         let isLoginForm = true;
 
@@ -243,15 +244,33 @@
             checkAuth();
         };
 
-        function checkAuth() {
+        async function checkAuth() {
             const currentUser = localStorage.getItem(CURRENT_USER_KEY);
-            if (currentUser) {
+            if (!currentUser) return;
+            try {
                 const user = JSON.parse(currentUser);
-                if (user.expires && new Date().getTime() > user.expires) {
+                if (!user.username || (user.expires && new Date().getTime() > user.expires)) {
                     localStorage.removeItem(CURRENT_USER_KEY);
                     return;
                 }
-                window.location.href = 'index.html';
+                const resp = await fetch(AUTH_API + '?action=me&username=' + encodeURIComponent(user.username), {
+                    cache: 'no-store',
+                    headers: { 'Authorization': 'Bearer ' + CF_SYNC_TOKEN }
+                });
+                if (!resp.ok) {
+                    localStorage.removeItem(CURRENT_USER_KEY);
+                    return;
+                }
+                const data = await resp.json();
+                localStorage.setItem(CURRENT_USER_KEY, JSON.stringify({
+                    ...user,
+                    nickname: data.user.nickname,
+                    isAdmin: data.user.isAdmin,
+                    status: data.user.status
+                }));
+                window.location.replace('index.html');
+            } catch (e) {
+                // 网络异常时保留登录状态，首页会再次校验，避免来回跳转。
             }
         }
 
@@ -366,7 +385,7 @@
             }
         }
 
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
             const username = document.getElementById('loginUsername').value.trim();
@@ -394,35 +413,24 @@
 
             if (hasError) return;
 
-            const users = getUsers();
-            if (!users[username]) {
-                showError('loginError', '用户名不存在');
-                return;
-            }
-
-            if (users[username].password !== hashPassword(password)) {
-                // admin账号使用固定哈希验证
-                if (username === 'admin' && password === 'admin123') {
-                    // 密码正确，更新为固定哈希
-                    users[username].password = ADMIN_PASSWORD_HASH;
-                    saveUsers(users);
-                } else {
-                    showError('loginError', '密码错误');
+            const loginBtn = document.getElementById('loginBtn');
+            loginBtn.disabled = true;
+            loginBtn.textContent = '登录中...';
+            try {
+                const resp = await fetch(AUTH_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'login', username, password })
+                });
+                const result = await resp.json();
+                if (!resp.ok) {
+                    showError('loginError', result.error || '登录失败，请稍后重试');
                     return;
                 }
-            }
-
-            // 检查审核状态
-            if (!users[username].isAdmin && users[username].status !== 'approved') {
-                if (users[username].status === 'pending') {
-                    showError('loginError', '账号待审核，请等待管理员批准');
-                } else if (users[username].status === 'rejected') {
-                    showError('loginError', '账号申请已被拒绝，请联系管理员');
-                } else {
-                    showError('loginError', '账号状态异常，请联系管理员');
-                }
-                return;
-            }
+                const user = result.user;
+                const users = getUsers();
+                users[username] = { ...users[username], ...user };
+                saveUsers(users);
 
             const expires = rememberMe ? new Date().getTime() + 7 * 24 * 60 * 60 * 1000 : null;
             const currentUser = {
@@ -441,10 +449,16 @@
             addLog('login', username, '用户登录成功');
 
             showError('loginError', '');
-            window.location.href = 'index.html';
+            window.location.replace('index.html');
+            } catch (e) {
+                showError('loginError', '无法连接服务器，请检查网络后重试');
+            } finally {
+                loginBtn.disabled = false;
+                loginBtn.textContent = '登 录';
+            }
         });
 
-        document.getElementById('registerForm').addEventListener('submit', function(e) {
+        document.getElementById('registerForm').addEventListener('submit', async function(e) {
             e.preventDefault();
             
             const username = document.getElementById('regUsername').value.trim();
@@ -483,35 +497,45 @@
 
             if (hasError) return;
 
-            const users = getUsers();
-            if (users[username]) {
-                showError('registerError', '用户名已被注册');
-                return;
+            const registerBtn = document.getElementById('registerBtn');
+            registerBtn.disabled = true;
+            registerBtn.textContent = '注册中...';
+            try {
+                const resp = await fetch(AUTH_API, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'register', username, realname, password })
+                });
+                const result = await resp.json();
+                if (!resp.ok) {
+                    showError('registerError', result.error || '注册失败，请稍后重试');
+                    return;
+                }
+                const users = getUsers();
+                users[username] = {
+                    username, realname,
+                    password: hashPassword(password),
+                    createdAt: new Date().getTime(),
+                    isAdmin: false,
+                    status: 'pending'
+                };
+                saveUsers(users);
+                addLog('register', username, '新用户注册，等待审核');
+                showError('registerError', '');
+                const successEl = document.getElementById('registerSuccess');
+                successEl.textContent = '注册成功！请等待管理员审核后登录...';
+                successEl.classList.add('show');
+                setTimeout(() => {
+                    toggleForm();
+                    document.getElementById('loginUsername').value = username;
+                    successEl.classList.remove('show');
+                }, 2000);
+            } catch (e) {
+                showError('registerError', '无法连接服务器，请检查网络后重试');
+            } finally {
+                registerBtn.disabled = false;
+                registerBtn.textContent = '注 册';
             }
-
-            users[username] = {
-                username: username,
-                realname: realname,
-                password: hashPassword(password),
-                createdAt: new Date().getTime(),
-                status: 'pending' // 新用户默认待审核
-            };
-
-            saveUsers(users);
-
-            // 记录注册日志
-            addLog('register', username, '新用户注册，等待审核');
-
-            showError('registerError', '');
-            const successEl = document.getElementById('registerSuccess');
-            successEl.textContent = '注册成功！请等待管理员审核后登录...';
-            successEl.classList.add('show');
-
-            setTimeout(() => {
-                toggleForm();
-                document.getElementById('loginUsername').value = username;
-                successEl.classList.remove('show');
-            }, 2000);
         });
 
         function hashPassword(password) {

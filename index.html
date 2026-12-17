@@ -318,6 +318,52 @@
             box-shadow: 0 15px 40px rgba(102,126,234,0.5);
         }
 
+        /* AI评估悬浮按钮 */
+        .ai-float-btn {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            width: 70px;
+            height: 70px;
+            background: linear-gradient(135deg, #ff6b6b 0%, #feca57 100%);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 28px;
+            cursor: pointer;
+            box-shadow: 0 8px 30px rgba(255, 107, 107, 0.5);
+            transition: all 0.3s;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .ai-float-btn:hover {
+            transform: translateY(-5px) scale(1.1);
+            box-shadow: 0 15px 40px rgba(255, 107, 107, 0.6);
+        }
+        .ai-float-btn-text {
+            position: absolute;
+            bottom: 85px;
+            right: 0;
+            background: white;
+            color: #333;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            white-space: nowrap;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            opacity: 0;
+            transition: all 0.3s;
+            pointer-events: none;
+        }
+        .ai-float-btn:hover .ai-float-btn-text {
+            opacity: 1;
+            transform: translateY(-5px);
+        }
+
+
         .empty-state {
             text-align: center;
             padding: 60px 20px;
@@ -644,7 +690,9 @@
     
     <div class="container">
         <header>
-            <div style="display:flex;justify-content:flex-end;padding:10px 0;">
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:10px 0;">
+                <a href="market.html?tab=belts" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:white;padding:6px 16px;border-radius:20px;cursor:pointer;font-size:13px;text-decoration:none;">产业带导航</a>
+                <a href="market.html?tab=prices" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:white;padding:6px 16px;border-radius:20px;cursor:pointer;font-size:13px;text-decoration:none;">原料价格日报</a>
                 <button onclick="logout()" style="background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);color:white;padding:6px 16px;border-radius:20px;cursor:pointer;font-size:13px;">退出登录</button>
             </div>
             <h1>🔍 采购灵感引擎</h1>
@@ -714,26 +762,41 @@
         <div class="results-grid" id="resultsGrid"></div>
     </div>
 
-    <div class="toast" id="toast">已复制到剪贴板</div>
+
 
     <script>
-        // 登录检查
+        // 登录检查：服务端确认账号仍有效；失效时先清本地状态，避免登录页/首页循环跳转。
         const CURRENT_USER_KEY = 'procurement_current_user';
-        (function checkAuth() {
+        const AUTH_API = 'https://yunciku.pages.dev/api/sync';
+        const AUTH_TOKEN = 'yunciku2026';
+        (async function checkAuth() {
             const currentUser = localStorage.getItem(CURRENT_USER_KEY);
             if (!currentUser) {
-                window.location.href = 'login.html';
+                window.location.replace('login.html');
+                return;
+            }
+            let user;
+            try { user = JSON.parse(currentUser); } catch {
+                localStorage.removeItem(CURRENT_USER_KEY);
+                window.location.replace('login.html');
+                return;
+            }
+            if (!user.username || (user.expires && new Date().getTime() > user.expires)) {
+                localStorage.removeItem(CURRENT_USER_KEY);
+                window.location.replace('login.html');
                 return;
             }
             try {
-                const user = JSON.parse(currentUser);
-                if (user.expires && new Date().getTime() > user.expires) {
+                const resp = await fetch(AUTH_API + '?action=me&username=' + encodeURIComponent(user.username), {
+                    cache: 'no-store',
+                    headers: { 'Authorization': 'Bearer ' + AUTH_TOKEN }
+                });
+                if (!resp.ok) {
                     localStorage.removeItem(CURRENT_USER_KEY);
-                    window.location.href = 'login.html';
-                    return;
+                    window.location.replace('login.html');
                 }
-            } catch(e) {
-                window.location.href = 'login.html';
+            } catch (e) {
+                // 临时网络异常不强制登出，避免页面反复刷新。
             }
         })();
 
@@ -809,7 +872,7 @@
                 try {
                     console.log('[Init] 从 data.json 加载...');
                     // 【根治】从 Worker 拉数据，Worker 实时从 GitHub 拉，绕过 CF Pages 静态缓存
-                    const res = await fetch('https://main.yunciku.pages.dev/api/data?t=' + Date.now());
+                    const res = await fetch('https://yunciku.pages.dev/api/data?t=' + Date.now());
                     if (!res.ok) {
                         throw new Error('HTTP ' + res.status);
                     }
@@ -852,6 +915,8 @@
             
             // 渲染
             renderCategories();
+            const initialQuery = new URLSearchParams(window.location.search).get('q');
+            if (initialQuery) document.getElementById('searchInput').value = initialQuery;
             performSearch();
             
             // 隐藏加载遮罩
@@ -1230,19 +1295,12 @@
         }
 
         function copyText(text) {
-            navigator.clipboard.writeText(text).then(() => showToast('已复制: ' + text));
+            navigator.clipboard.writeText(text);
         }
 
         function copyKeyword(zh, en) {
             const text = currentLang === 'en' ? en : zh;
-            navigator.clipboard.writeText(text).then(() => showToast('已复制: ' + text));
-        }
-
-        function showToast(msg) {
-            const toast = document.getElementById('toast');
-            toast.textContent = msg;
-            toast.classList.add('show');
-            setTimeout(() => toast.classList.remove('show'), 2000);
+            navigator.clipboard.writeText(text);
         }
 
         document.getElementById('searchInput').addEventListener('input', performSearch);
@@ -1500,5 +1558,12 @@ window.addEventListener('scroll', function() {
     }
 });
 </script>
+
+<!-- AI评估悬浮按钮 -->
+<a href="ai-evaluate.html" class="ai-float-btn" title="AI智能评估">
+    🤖
+    <span class="ai-float-btn-text">AI智能评估</span>
+</a>
+
 </body>
 </html>

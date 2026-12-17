@@ -502,7 +502,7 @@
 
 <script>
 // ===== Cloudflare Pages Function 自动同步配置 =====
-const CF_WORKER_URL = 'https://main.yunciku.pages.dev/api/sync';
+const CF_WORKER_URL = 'https://yunciku.pages.dev/api/sync';
 const CF_SYNC_TOKEN = 'yunciku2026';
 
 let keywordData = { categories: [] };
@@ -556,7 +556,26 @@ async function loadData() {
         if (!resp.ok) throw new Error('HTTP ' + resp.status);
         
         const cloudData = await resp.json();
-        if (!cloudData.categories || cloudData.categories.length === 0) return;
+        if (!cloudData.categories || cloudData.categories.length === 0) {
+            console.warn('[Sync] 云端数据为空，尝试本地 data.json 回退');
+            try {
+                const resp3 = await fetch('data.json?_=' + Date.now(), { cache: 'no-store' });
+                if (resp3.ok) {
+                    const localFile = await resp3.json();
+                    if (localFile.categories && localFile.categories.length > 0) {
+                        keywordData = localFile;
+                        localStorage.setItem('keyword_database_v2', JSON.stringify(keywordData));
+                        normalizeKeywordData();
+                        renderFilterCats();
+                        renderAll();
+                        console.log('[Sync] 从本地 data.json 恢复数据');
+                    }
+                }
+            } catch(e2) {
+                console.error('[Sync] 本地回退也失败:', e2);
+            }
+            return;
+        }
         
         // 用 GitHub SHA 判断是否有更新
         const cloudSha = resp.headers.get('X-SHA') || '';
@@ -967,7 +986,7 @@ async function syncToGitHub(jsonStr) {
         const res = await fetch(CF_WORKER_URL, {
             method: 'POST',
             headers: { 'Authorization': 'Bearer ' + CF_SYNC_TOKEN, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ data: JSON.parse(jsonStr), message: 'sync: 关键词更新 via Cloudflare Worker' })
+            body: JSON.stringify({ action: 'keyword_sync', data: JSON.parse(jsonStr), message: 'sync: 关键词更新 via Cloudflare Worker' })
         });
         const result = await res.json();
         if (result.success) {
@@ -1204,6 +1223,7 @@ async function loadUsersFromCloud() {
         const resp = await fetch(CF_WORKER_URL + '?type=users', {
             headers: { 'Authorization': 'Bearer ' + CF_SYNC_TOKEN }
         });
+        if (!resp.ok) throw new Error('云端用户接口返回 HTTP ' + resp.status);
         if (resp.ok) {
             const data = await resp.json();
             if (data.users) {
@@ -1245,7 +1265,7 @@ function initDefaultAdmin() {
         'admin': {
             username: 'admin',
             realname: '管理员',
-            password: 'hash_1a2b3c4d', // admin123
+            password: hashPassword('admin123'),
             createdAt: new Date().getTime(),
             isAdmin: true,
             status: 'approved'
@@ -1263,9 +1283,12 @@ async function saveUsersAndSync(users) {
         const resp = await fetch(CF_WORKER_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + CF_SYNC_TOKEN },
-            body: JSON.stringify({ usersData: users, message: 'user_update' })
+            body: JSON.stringify({ action: 'update_users', usersData: users })
         });
-        if (!resp.ok) console.error('用户同步云端失败');
+        const result = await resp.json().catch(() => ({}));
+        if (!resp.ok || !result.success) {
+            throw new Error(result.error || '用户同步云端失败（HTTP ' + resp.status + '）');
+        }
     } catch(e) { console.error('用户同步失败:', e); }
 }
 
@@ -1432,7 +1455,12 @@ async function changePassword(username) {
     const users = loadUsersLocal();
     if (!users[username]) return;
     users[username].password = hashPassword(newPassword);
-    await saveUsersAndSync(users);
+    try {
+        await saveUsersAndSync(users);
+    } catch (e) {
+        showToast2('❌ 改密失败：' + e.message);
+        return;
+    }
     addLog('password', username, `管理员修改用户密码`);
     showToast2(`✅ 用户 ${username} 的密码已修改，原密码已失效！`);
     
@@ -1501,29 +1529,39 @@ setTimeout(renderUsersTable, 100);
 // ==================== 用户认证系统 ====================
 const CURRENT_USER_KEY = 'procurement_current_user';
 
-function checkAdminAuth() {
+async function checkAdminAuth() {
     const userJson = localStorage.getItem(CURRENT_USER_KEY);
     if (!userJson) {
-        alert('请先登录');
-        window.location.href = 'login.html';
+        window.location.replace('login.html');
         return false;
     }
-    const user = JSON.parse(userJson);
-    if (user.expires && new Date().getTime() > user.expires) {
+    let user;
+    try { user = JSON.parse(userJson); } catch {
         localStorage.removeItem(CURRENT_USER_KEY);
-        alert('登录已过期，请重新登录！');
-        window.location.href = 'login.html';
+        window.location.replace('login.html');
         return false;
     }
-    // 检查是否为管理员账号
-    const users = loadUsersLocal();
-    const isAdmin = user.username === 'admin' || (users[user.username] && users[user.username].isAdmin);
-    if (!isAdmin) {
-        alert('您没有权限访问后台管理系统');
-        window.location.href = 'index.html';
+    if (!user.username || (user.expires && new Date().getTime() > user.expires)) {
+        localStorage.removeItem(CURRENT_USER_KEY);
+        window.location.replace('login.html');
         return false;
     }
-    return true;
+    try {
+        const resp = await fetch(CF_WORKER_URL + '?action=me&username=' + encodeURIComponent(user.username), {
+            cache: 'no-store',
+            headers: { 'Authorization': 'Bearer ' + CF_SYNC_TOKEN }
+        });
+        const result = await resp.json();
+        if (!resp.ok || !result.user || !result.user.isAdmin) {
+            localStorage.removeItem(CURRENT_USER_KEY);
+            window.location.replace(result.user ? 'index.html' : 'login.html');
+            return false;
+        }
+        return true;
+    } catch (e) {
+        alert('无法连接服务器验证登录状态，请检查网络后重试');
+        return false;
+    }
 }
 
 // 修改当前管理员的密码
@@ -1548,8 +1586,19 @@ async function changeMyPassword() {
     }
     
     const users = loadUsersLocal();
+    if (!users[username]) {
+        msgEl.textContent = '❌ 当前账号不存在，请重新登录';
+        msgEl.style.color = '#ef4444';
+        return;
+    }
     users[username].password = hashPassword(newPwd);
-    await saveUsersAndSync(users);
+    try {
+        await saveUsersAndSync(users);
+    } catch (e) {
+        msgEl.textContent = '❌ 改密失败：' + e.message;
+        msgEl.style.color = '#ef4444';
+        return;
+    }
     
     document.getElementById('myNewPassword').value = '';
     document.getElementById('myConfirmPassword').value = '';
@@ -1568,24 +1617,13 @@ function adminLogout() {
     window.location.href = 'login.html';
 }
 
-// 页面加载时检查权限
-const _authOk = // 延迟检查权限，让页面先渲染
-    setTimeout(checkAdminAuth, 100);
-
-// 显示用户信息
-(function() {
-    if (!_authOk) return; // 权限检查失败，停止
-    const userJson = localStorage.getItem('procurement_current_user');
-    if (userJson) {
-        const user = JSON.parse(userJson);
-        const infoEl = document.getElementById('adminUserInfo');
-        if (infoEl) {
-            infoEl.textContent = '当前用户: ' + (user.nickname || user.username) + (user.username === 'admin' ? ' (管理员)' : '');
-        }
-    } else {
-        const infoEl = document.getElementById('adminUserInfo');
-        if (infoEl) infoEl.textContent = '已登录';
-    }
+// 页面加载时检查权限，通过后才显示管理员信息。
+(async function initAdminAuth() {
+    if (!(await checkAdminAuth())) return;
+    const user = JSON.parse(localStorage.getItem(CURRENT_USER_KEY) || '{}');
+    const infoEl = document.getElementById('adminUserInfo');
+    if (infoEl) infoEl.textContent = '当前用户: ' + (user.nickname || user.username) + ' (管理员)';
+    if (typeof renderUsersTable === 'function') renderUsersTable();
 })();
 </script>
 </body>

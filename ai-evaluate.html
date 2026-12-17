@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 智能评估 - 库存货品分析</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        }
+        .subtitle {
+            opacity: 0.9;
+            font-size: 0.95rem;
+        }
+        .card {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+        .form-title {
+            font-size: 1.3rem;
+            color: #333;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .form-group {
+            margin-bottom: 18px;
+        }
+        label {
+            display: block;
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+        input, textarea {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 15px;
+            transition: all 0.3s;
+            outline: none;
+        }
+        input:focus, textarea:focus {
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        .input-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .btn-primary {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 10px;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+        .btn-primary:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            display: none;
+        }
+        .loading.show {
+            display: block;
+        }
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .result-card {
+            display: none;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .result-card.show {
+            display: block;
+        }
+        .result-title {
+            font-size: 1.5rem;
+            color: #333;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        .section {
+            margin-bottom: 25px;
+        }
+        .section-title {
+            font-size: 1.1rem;
+            color: #667eea;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .section-content {
+            color: #333;
+            line-height: 1.8;
+            font-size: 15px;
+        }
+        .highlight {
+            background: linear-gradient(120deg, #84fab0 0%, #8fd3f4 100%);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: 600;
+        }
+        .warning {
+            background: #fff3cd;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border-left: 4px solid #ffc107;
+            margin-bottom: 10px;
+        }
+        .success {
+            background: #d4edda;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border-left: 4px solid #28a745;
+            margin-bottom: 10px;
+        }
+        .info {
+            background: #e7f3ff;
+            padding: 12px 16px;
+            border-radius: 10px;
+            border-left: 4px solid #2196f3;
+            margin-bottom: 10px;
+        }
+        .tag {
+            display: inline-block;
+            background: #667eea;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 13px;
+            margin-right: 6px;
+            margin-bottom: 6px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+        .btn-secondary {
+            flex: 1;
+            padding: 14px;
+            background: #f5f5f5;
+            color: #333;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-secondary:hover {
+            background: #e0e0e0;
+        }
+        .btn-success {
+            flex: 1;
+            padding: 14px;
+            background: linear-gradient(135deg, #52c41a 0%, #389e0d 100%);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(82, 196, 26, 0.4);
+        }
+        .back-link {
+            display: inline-block;
+            color: white;
+            text-decoration: none;
+            margin-bottom: 20px;
+            font-size: 14px;
+            opacity: 0.9;
+            transition: opacity 0.3s;
+        }
+        .back-link:hover {
+            opacity: 1;
+        }
+        @media (max-width: 600px) {
+            .input-row {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="index.html" class="back-link">← 返回词库首页</a>
+        
+        <div class="header">
+            <h1>🤖 AI 智能评估</h1>
+            <div class="subtitle">快速判断库存货品是否值得收购</div>
+        </div>
+
+        <div class="card">
+            <div class="form-title">📦 输入货品信息</div>
+            
+            <div class="form-group">
+                <label for="productName">货品名称 *</label>
+                <input type="text" id="productName" placeholder="如：保鲜盒、收纳箱、厨具套装">
+            </div>
+
+            <div class="input-row">
+                <div class="form-group">
+                    <label for="quantity">数量（个/件）*</label>
+                    <input type="number" id="quantity" placeholder="如：1000">
+                </div>
+                <div class="form-group">
+                    <label for="stockPrice">库存价（元/个）*</label>
+                    <input type="number" id="stockPrice" step="0.1" placeholder="如：5">
+                </div>
+            </div>
+
+            <div class="input-row">
+                <div class="form-group">
+                    <label for="marketPrice">市场价/原价（元/个）</label>
+                    <input type="number" id="marketPrice" step="0.1" placeholder="如：15">
+                </div>
+                <div class="form-group">
+                    <label for="stockAge">库存时间</label>
+                    <select id="stockAge" style="width: 100%; padding: 12px 16px; border: 2px solid #e0e0e0; border-radius: 12px; font-size: 15px; outline: none;">
+                        <option value="">请选择</option>
+                        <option value="半年内">半年内</option>
+                        <option value="1年">1年左右</option>
+                        <option value="2年">2年左右</option>
+                        <option value="3年以上">3年以上</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="notes">其他信息（可选）</label>
+                <textarea id="notes" rows="3" placeholder="如：品牌、规格、包装情况、是否有瑕疵等"></textarea>
+            </div>
+
+            <button class="btn-primary" id="analyzeBtn" onclick="analyzeProduct()">
+                🔍 开始 AI 分析
+            </button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <div style="color: white; font-size: 16px;">AI 正在分析中，请稍候...</div>
+        </div>
+
+        <div class="result-card" id="resultCard">
+            <div class="result-title" id="resultTitle">📊 分析结果</div>
+            <div id="resultContent"></div>
+            
+            <div class="btn-group">
+                <button class="btn-secondary" onclick="resetForm()">🔄 重新评估</button>
+                <button class="btn-success" onclick="saveToDatabase()">💾 保存到词库</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 通义千问 API 配置
+        // 注意：这是测试用的 API Key，正式使用请替换为你自己的
+        const AI_API_URL = 'https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation';
+        
+        // 请在这里填入你的通义千问 API Key
+        // 获取方式：https://dashscope.console.aliyun.com/
+        let AI_API_KEY = ''; // 暂时留空，先让用户测试
+
+        async function analyzeProduct() {
+            const productName = document.getElementById('productName').value.trim();
+            const quantity = document.getElementById('quantity').value;
+            const stockPrice = document.getElementById('stockPrice').value;
+            const marketPrice = document.getElementById('marketPrice').value;
+            const stockAge = document.getElementById('stockAge').value;
+            const notes = document.getElementById('notes').value.trim();
+
+            // 验证必填项
+            if (!productName || !quantity || !stockPrice) {
+                alert('请填写货品名称、数量和库存价');
+                return;
+            }
+
+            // 显示加载状态
+            document.getElementById('analyzeBtn').disabled = true;
+            document.getElementById('loading').classList.add('show');
+            document.getElementById('resultCard').classList.remove('show');
+
+            try {
+                // 构建提示词
+                const prompt = `你是一位经验丰富的库存尾货采购专家，请分析以下库存货品是否值得收购：
+
+【货品信息】
+- 名称：${productName}
+- 数量：${quantity} 个
+- 库存价：${stockPrice} 元/个
+- 市场价/原价：${marketPrice || '未知'} 元/个
+- 库存时间：${stockAge || '未知'}
+- 其他信息：${notes || '无'}
+
+请从以下维度分析并给出建议：
+
+【利润空间】
+- 计算总成本和预期利润
+- 给出建议零售价区间（走量价和正常价）
+- 利润率评估（⭐⭐⭐⭐⭐ 五星制）
+
+【风险评估】
+- 存储风险（保质期、季节性、流行度）
+- 运输风险（易碎、体积、重量）
+- 销售风险（市场需求、竞争情况）
+- 综合风险评级（低/中/高）
+
+【谈判要点】
+- 给出 3-5 条实用的谈判话术
+- 包含价格谈判、物流、售后等要点
+
+【目标买家】
+- 推荐适合的销售渠道（社区团购、电商平台、线下批发等）
+- 目标客户群体
+
+【收购建议】
+- 最终建议：值得收 / 谨慎考虑 / 不建议
+- 建议收购价区间（如合适）
+- 关键注意事项
+
+请用简洁、实用的语言回答，突出可操作性。`;
+
+                // 调用 AI API
+                const response = await callAI(prompt);
+                
+                // 显示结果
+                displayResult(productName, response);
+
+            } catch (error) {
+                alert('分析失败：' + error.message);
+                console.error(error);
+            } finally {
+                document.getElementById('analyzeBtn').disabled = false;
+                document.getElementById('loading').classList.remove('show');
+            }
+        }
+
+        async function callAI(prompt) {
+            // 如果没有 API Key，返回模拟数据
+            if (!AI_API_KEY) {
+                return getMockResult();
+            }
+
+            const response = await fetch(AI_API_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${AI_API_KEY}`
+                },
+                body: JSON.stringify({
+                    model: 'qwen-turbo',
+                    input: {
+                        messages: [
+                            {
+                                role: 'system',
+                                content: '你是一位经验丰富的库存尾货采购专家，擅长快速评估货品价值、识别风险、提供谈判策略。'
+                            },
+                            {
+                                role: 'user',
+                                content: prompt
+                            }
+                        ]
+                    },
+                    parameters: {
+                        result_format: 'message'
+                    }
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error('AI API 调用失败');
+            }
+
+            const data = await response.json();
+            return data.output.choices[0].message.content;
+        }
+
+        function getMockResult() {
+            // 模拟 AI 分析结果（用于测试）
+            return `【利润空间】⭐⭐⭐⭐
+- 总成本：5000 元（1000个 × 5元）
+- 建议零售价：8-10 元/个（走量价）
+- 预计收入：8000-10000 元
+- 利润空间：3000-5000 元（利润率 60%-100%）
+- <span class="highlight">利润空间大，值得考虑</span>
+
+【风险评估】⚠️ 中等风险
+<div class="warning">
+- 玻璃制品易碎，运输需特别注意包装
+- 塑料款更安全，建议优先考虑
+- 保质期：玻璃材质无保质期限制，塑料注意老化问题
+</div>
+
+【谈判要点】
+<div class="info">
+1. "这个库存有1年了，我全拿能不能4元/个？"
+2. "数量大，您看能不能包邮到深圳？"
+3. "能先寄个样品看看质量吗？好的话马上成交"
+4. "包装有没有破损？如有瑕疵价格能否再谈"
+5. "能不能分批拿？先拿300个试销，好的话再补"
+</div>
+
+【目标买家】
+<span class="tag">社区团购</span>
+<span class="tag">拼多多小店</span>
+<span class="tag">淘宝特价</span>
+<span class="tag">线下小超市</span>
+
+【收购建议】✅ <span class="highlight">值得收购</span>
+- 建议收购价：4-5 元/个（可尝试砍价到4元）
+- 关键：检查产品质量、确认包装完好
+- 优先考虑塑料款（运输更安全、走量更快）`;
+        }
+
+        function displayResult(productName, result) {
+            document.getElementById('resultTitle').textContent = `📊 "${productName}" 分析结果`;
+            document.getElementById('resultContent').innerHTML = result;
+            document.getElementById('resultCard').classList.add('show');
+            
+            // 滚动到结果
+            document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        function resetForm() {
+            document.getElementById('productName').value = '';
+            document.getElementById('quantity').value = '';
+            document.getElementById('stockPrice').value = '';
+            document.getElementById('marketPrice').value = '';
+            document.getElementById('stockAge').value = '';
+            document.getElementById('notes').value = '';
+            document.getElementById('resultCard').classList.remove('show');
+        }
+
+        function saveToDatabase() {
+            // 跳转到后台管理页面
+            const productName = document.getElementById('productName').value;
+            const stockPrice = document.getElementById('stockPrice').value;
+            const notes = `AI评估: ${document.getElementById('notes').value}`;
+            
+            // 存储到 localStorage 临时记录
+            const tempData = {
+                name: productName,
+                price: stockPrice,
+                notes: notes,
+                timestamp: new Date().toISOString()
+            };
+            
+            let tempList = JSON.parse(localStorage.getItem('temp_products') || '[]');
+            tempList.push(tempData);
+            localStorage.setItem('temp_products', JSON.stringify(tempList));
+            
+            alert('✅ 已保存到临时记录！\n\n请到后台管理页面添加到词库。\n\n即将跳转...');
+            window.location.href = 'admin.html';
+        }
+
+        // 页面加载时检查是否有 API Key
+        window.onload = function() {
+            if (!AI_API_KEY) {
+                console.log('提示：未配置 AI API Key，将使用模拟数据');
+            }
+        };
+    </script>
+</body>
+</html>
